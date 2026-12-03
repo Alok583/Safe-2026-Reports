@@ -167,6 +167,25 @@ window.dash = (() => {
     <div class="dt-card dt-kpi" data-kpi="4"><div class="dt-label">Active vehicles</div><div class="dt-big" data-draw="k-veh" data-source="kpis" data-field="vehicles" data-row="0">—</div><div class="dt-sub"><span data-draw="k-cust" data-source="kpis" data-field="customers" data-row="0">—</span> customers</div></div>
   </section>
 
+  <section class="dt-card" id="source">
+    <h2 class="dt-h">Revenue by car source: own vs vendor</h2>
+    <p class="dt-cap">All duties above, split by whether a company car or a vendor's car did the duty. Follows every filter except Car source, so both rows always show. "Kept" is revenue minus what was paid to the vendor.</p>
+    <div class="dt-tablewrap">
+      <table class="dt-table" data-source="by_source" data-row-key="source">
+        <thead><tr>
+          <th data-field="source">Car source</th>
+          <th data-field="duties">Duties</th>
+          <th data-field="revenue">Revenue</th>
+          <th data-field="km">Km</th>
+          <th data-field="cancel_rate">Cancelled</th>
+          <th data-field="vendor_cost">Paid to vendor</th>
+          <th data-field="kept">Kept</th>
+        </tr></thead>
+        <tbody data-draw="t-source"></tbody>
+      </table>
+    </div>
+  </section>
+
   <section class="dt-card" id="trend">
     <h2 class="dt-h">Revenue and duties by month</h2>
     <p class="dt-cap">Click a month to filter the page to it.</p>
@@ -308,8 +327,8 @@ window.dtFilter = (rows, p, except) => rows.filter((r) =>
   && (except === 'customer' || !p.customer || r.customer === p.customer)
   && (except === 'vgroup' || !p.vgroup || r.vehicle_group === p.vgroup)
   && (except === 'dtype' || !p.dtype || r.duty_type === p.dtype)
-  && (!p.status || (p.status === 'cancelled' ? r.status === 'Cancelled' : r.status !== 'Cancelled'))
-  && (!p.vendor || r.vendor_car === (p.vendor === 'vendor' ? 'Yes' : 'No')));
+  && (except === 'status' || !p.status || (p.status === 'cancelled' ? r.status === 'Cancelled' : r.status !== 'Cancelled'))
+  && (except === 'vendor' || !p.vendor || r.vendor_car === (p.vendor === 'vendor' ? 'Yes' : 'No')));
 
 dash.calc('kpis', {
   title: 'Headline figures', description: 'Revenue, duties, cancellations, km, vehicles and customers for the current filters.',
@@ -327,6 +346,25 @@ dash.calc('kpis', {
       vehicles: new Set(ran.map((x) => x.vehicle).filter(Boolean)).size,
       customers: new Set(r.map((x) => x.customer)).size
     }];
+  }
+});
+dash.calc('by_source', {
+  title: 'By car source', description: 'Duties, revenue, km, cancellations, vendor cost and what is kept, for own cars and vendor cars, for every filter except Car source.',
+  inputs: ['duties'],
+  fn: (duties) => {
+    const r = dtFilter(duties, dash.params(), 'vendor');
+    const mk = (rows, source) => {
+      const cancelled = rows.filter((x) => x.status === 'Cancelled').length;
+      const revenue = Math.round(d3.sum(rows, (x) => +x.revenue || 0));
+      const vendor_cost = Math.round(d3.sum(rows, (x) => +x.vendor_cost || 0));
+      return {
+        source, duties: rows.length, revenue,
+        km: Math.round(d3.sum(rows.filter((x) => x.status !== 'Cancelled'), (x) => +x.km || 0)),
+        cancel_rate: rows.length ? Math.round(cancelled / rows.length * 1000) / 10 : 0,
+        vendor_cost, kept: revenue - vendor_cost,
+      };
+    };
+    return [mk(r.filter((x) => x.vendor_car !== 'Yes'), 'Own cars'), mk(r.filter((x) => x.vendor_car === 'Yes'), 'Vendor cars'), mk(r, 'Total')];
   }
 });
 dash.calc('by_month', {
@@ -715,6 +753,29 @@ dash.draw('ch-cancel', (el) => {
     .attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
     .on('pointermove', (ev, r) => tip.show(ev, [dtMonthLong(r.month), r.cancel_rate + '% cancelled', dtInt(r.cancelled) + ' of ' + dtInt(r.duties) + ' duties']))
     .on('pointerleave', tip.hide).on('click', (ev, r) => dtToggle('month', r.month));
+});
+
+dash.draw('t-source', (el) => {
+  const d = dash.data('by_source');
+  if (d.status !== 'ok') { el.replaceChildren(); return; }
+  const total = d.data.find((r) => r.source === 'Total');
+  const pctOf = (v, base) => base ? ' (' + Math.round(v / base * 1000) / 10 + '%)' : '';
+  el.replaceChildren(...d.data.map((r) => {
+    const tr = document.createElement('tr');
+    if (r.source === 'Total') tr.style.fontWeight = 'var(--cds-font-weight-medium)';
+    const isTotal = r.source === 'Total';
+    const cells = [
+      r.source,
+      dtInt(r.duties) + (isTotal ? '' : pctOf(r.duties, total.duties)),
+      dtINR(r.revenue) + (isTotal ? '' : pctOf(r.revenue, total.revenue)),
+      dtInt(r.km),
+      r.cancel_rate + '%',
+      r.vendor_cost ? dtINR(r.vendor_cost) : '—',
+      dtINR(r.kept) + pctOf(r.kept, r.revenue),
+    ];
+    cells.forEach((v) => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    return tr;
+  }));
 });
 
 dash.draw('t-veh', (el) => {
