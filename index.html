@@ -272,11 +272,11 @@ window.dash = (() => {
   </section>
 
   <section class="dt-tiles" id="cost-kpis">
-    <div class="dt-card dt-kpi" data-kpi="0"><div class="dt-label">Revenue</div><div class="dt-big" data-draw="c-rev" data-source="cost_kpis" data-field="revenue" data-row="0">—</div><div class="dt-sub">these vehicles, Nov 2026</div></div>
-    <div class="dt-card dt-kpi" data-kpi="2"><div class="dt-label">Fuel</div><div class="dt-big" data-draw="c-fuel" data-source="cost_kpis" data-field="fuel" data-row="0">—</div><div class="dt-sub">Nov 2026</div></div>
-    <div class="dt-card dt-kpi" data-kpi="3"><div class="dt-label">EMI</div><div class="dt-big" data-draw="c-emi" data-source="cost_kpis" data-field="emi" data-row="0">—</div><div class="dt-sub"><span data-draw="c-emi-n" data-source="cost_kpis" data-field="emi_vehicles" data-row="0">—</span> loans active in Nov</div></div>
-    <div class="dt-card dt-kpi" data-kpi="4"><div class="dt-label">Driver salary</div><div class="dt-big" data-draw="c-sal" data-source="cost_kpis" data-field="driver_salary" data-row="0">—</div><div class="dt-sub">Nov 2026, as given</div></div>
-    <div class="dt-card dt-kpi" data-kpi="1"><div class="dt-label">Net profit</div><div class="dt-big" data-draw="c-net" data-source="cost_kpis" data-field="net_profit" data-row="0">—</div><div class="dt-sub">revenue minus fuel, EMI and salary</div></div>
+    <div class="dt-card dt-kpi" data-kpi="0"><div class="dt-label">Revenue</div><div class="dt-big" data-draw="c-rev" data-source="cost_kpis" data-field="revenue" data-row="0">—</div><div class="dt-sub">these vehicles, Nov 2026 · 100%</div></div>
+    <div class="dt-card dt-kpi" data-kpi="2"><div class="dt-label">Fuel</div><div class="dt-big" data-draw="c-fuel" data-source="cost_kpis" data-field="fuel" data-row="0">—</div><div class="dt-sub"><span data-draw="c-fuel-pct" data-source="cost_kpis" data-field="fuel_pct" data-row="0">—</span> of revenue</div></div>
+    <div class="dt-card dt-kpi" data-kpi="3"><div class="dt-label">EMI</div><div class="dt-big" data-draw="c-emi" data-source="cost_kpis" data-field="emi" data-row="0">—</div><div class="dt-sub"><span data-draw="c-emi-pct" data-source="cost_kpis" data-field="emi_pct" data-row="0">—</span> of revenue · <span data-draw="c-emi-n" data-source="cost_kpis" data-field="emi_vehicles" data-row="0">—</span> loans</div></div>
+    <div class="dt-card dt-kpi" data-kpi="4"><div class="dt-label">Driver salary</div><div class="dt-big" data-draw="c-sal" data-source="cost_kpis" data-field="driver_salary" data-row="0">—</div><div class="dt-sub"><span data-draw="c-sal-pct" data-source="cost_kpis" data-field="salary_pct" data-row="0">—</span> of revenue</div></div>
+    <div class="dt-card dt-kpi" data-kpi="1"><div class="dt-label">Net profit</div><div class="dt-big" data-draw="c-net" data-source="cost_kpis" data-field="net_profit" data-row="0">—</div><div class="dt-sub"><span data-draw="c-margin" data-source="cost_kpis" data-field="margin_pct" data-row="0">—</span> margin</div></div>
   </section>
 
   <section class="dt-card" id="profit-table">
@@ -836,20 +836,28 @@ dash.calc('cost_kpis', {
   fn: (costs) => {
     const vehicles = costs.filter((r) => r.vehicle !== '(unassigned drivers)');
     const sum = (k) => Math.round(d3.sum(costs, (r) => +r[k] || 0));
+    const revenue = sum('revenue'), fuel = sum('fuel'), emi = sum('emi'), driver_salary = sum('driver_salary');
+    const net_profit = revenue - fuel - emi - driver_salary;
+    const pct = (v) => revenue ? Math.round(v / revenue * 1000) / 10 : null;
     return [{
       vehicles: vehicles.length, emi_vehicles: vehicles.filter((r) => +r.emi > 0).length,
-      revenue: sum('revenue'), fuel: sum('fuel'), emi: sum('emi'), driver_salary: sum('driver_salary'),
-      net_profit: sum('revenue') - sum('fuel') - sum('emi') - sum('driver_salary'),
+      revenue, fuel, emi, driver_salary, net_profit,
+      fuel_pct: pct(fuel), emi_pct: pct(emi), salary_pct: pct(driver_salary), margin_pct: pct(net_profit),
     }];
   }
 });
 
+window.dtPct = (v) => (v === null || v === undefined) ? '—' : v + '%';
 text('c-veh', 'cost_kpis', (r) => dtInt(r.vehicles));
 text('c-rev', 'cost_kpis', (r) => dtINR(r.revenue));
 text('c-fuel', 'cost_kpis', (r) => dtINR(r.fuel));
+text('c-fuel-pct', 'cost_kpis', (r) => dtPct(r.fuel_pct));
 text('c-emi', 'cost_kpis', (r) => dtINR(r.emi));
+text('c-emi-pct', 'cost_kpis', (r) => dtPct(r.emi_pct));
 text('c-emi-n', 'cost_kpis', (r) => dtInt(r.emi_vehicles));
 text('c-sal', 'cost_kpis', (r) => dtINR(r.driver_salary));
+text('c-sal-pct', 'cost_kpis', (r) => dtPct(r.salary_pct));
+text('c-margin', 'cost_kpis', (r) => dtPct(r.margin_pct));
 dash.draw('c-net', (el) => {
   const d = dash.data('cost_kpis');
   skel(el, d.status);
@@ -874,9 +882,11 @@ dash.draw('t-cost', (el) => {
   const max = d3.max(rows, (r) => Math.abs(+r[key])) || 1;
   const money = (v) => (v < 0 ? '−' : '') + dtINR(Math.abs(v));
   const fmt = {revenue: dtINR, fuel: dtINR, emi: dtINR, driver_salary: dtINR, net_profit: money};
+  const pctOf = (v, rev) => rev ? ' (' + Math.round(v / rev * 1000) / 10 + '%)' : '';
   function row(r, muted) {
     const tr = document.createElement('tr');
     if (muted) tr.style.color = 'var(--color-fg-muted)';
+    const rev = +r.revenue;
     ['vehicle', 'revenue', 'fuel', 'emi', 'driver_salary', 'net_profit'].forEach((k) => {
       const td = document.createElement('td');
       if (k === key && !muted) {
@@ -886,7 +896,8 @@ dash.draw('t-cost', (el) => {
         td.appendChild(bar);
       }
       if (k === 'net_profit' && +r[k] < 0) td.style.color = 'var(--color-bad)';
-      td.appendChild(document.createTextNode(k === 'vehicle' ? r[k] : fmt[k](+r[k])));
+      const text = k === 'vehicle' ? r[k] : k === 'revenue' ? dtINR(+r[k]) : fmt[k](+r[k]) + pctOf(+r[k], rev);
+      td.appendChild(document.createTextNode(text));
       tr.appendChild(td);
     });
     return tr;
