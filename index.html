@@ -31,7 +31,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(-
 <script>
 // Minimal stand-in for the dashboard engine the page was written for: data, calcs, drawings and filters.
 window.dash = (() => {
-  const DEFAULTS = {month: '', customer: '', vgroup: '', dtype: '', status: '', vendor: '', vsort: 'revenue', fsort: 'after_fuel'};
+  const DEFAULTS = {month: '', customer: '', vgroup: '', dtype: '', status: '', vendor: '', vsort: 'revenue', fsort: 'after_fuel', csort: 'net_profit'};
   const raw = {}, calcs = {}, draws = {}, ons = [];
   let params = {...DEFAULTS}, cache = {}, ready = false;
   function data(id) {
@@ -266,7 +266,38 @@ window.dash = (() => {
     </div>
   </section>
 
-  <p class="dt-foot">Source: monthly duty exports, January–November 2026, one row per duty (a duty in two exports is counted once). Months are by duty start date. Revenue is the duty subtotal including allowances, before tax; it includes charges on cancelled duties. Real profit per vehicle needs running costs (fuel, driver pay, EMI) that the exports don't hold.</p>
+  <section class="dt-sec" id="profit">
+    <h2 class="dt-sec-h">Vehicle running costs: November 2026</h2>
+    <p class="dt-cap">Revenue, fuel, EMI and driver salary for the <b data-draw="c-veh" data-source="cost_kpis" data-field="vehicles" data-row="0">—</b> vehicles with EMI and/or driver-salary records this month -- a smaller set than the whole fleet. November 2026 only; does not follow the filters above. EMI counts a vehicle's loan only if November falls inside its term (end date minus its number of months). About ₹30,000 of driver salary could not be matched to one vehicle; it shows as its own row in the table below rather than being left out.</p>
+  </section>
+
+  <section class="dt-tiles" id="cost-kpis">
+    <div class="dt-card dt-kpi" data-kpi="0"><div class="dt-label">Revenue</div><div class="dt-big" data-draw="c-rev" data-source="cost_kpis" data-field="revenue" data-row="0">—</div><div class="dt-sub">these vehicles, Nov 2026</div></div>
+    <div class="dt-card dt-kpi" data-kpi="2"><div class="dt-label">Fuel</div><div class="dt-big" data-draw="c-fuel" data-source="cost_kpis" data-field="fuel" data-row="0">—</div><div class="dt-sub">Nov 2026</div></div>
+    <div class="dt-card dt-kpi" data-kpi="3"><div class="dt-label">EMI</div><div class="dt-big" data-draw="c-emi" data-source="cost_kpis" data-field="emi" data-row="0">—</div><div class="dt-sub"><span data-draw="c-emi-n" data-source="cost_kpis" data-field="emi_vehicles" data-row="0">—</span> loans active in Nov</div></div>
+    <div class="dt-card dt-kpi" data-kpi="4"><div class="dt-label">Driver salary</div><div class="dt-big" data-draw="c-sal" data-source="cost_kpis" data-field="driver_salary" data-row="0">—</div><div class="dt-sub">Nov 2026, as given</div></div>
+    <div class="dt-card dt-kpi" data-kpi="1"><div class="dt-label">Net profit</div><div class="dt-big" data-draw="c-net" data-source="cost_kpis" data-field="net_profit" data-row="0">—</div><div class="dt-sub">revenue minus fuel, EMI and salary</div></div>
+  </section>
+
+  <section class="dt-card" id="profit-table">
+    <h2 class="dt-h">Net profit by vehicle, November 2026</h2>
+    <p class="dt-cap">Revenue minus fuel, EMI and driver salary. Click a column name to rank by it. The last row is driver salary that could not be matched to a single vehicle from this month's duty and fuel records.</p>
+    <div class="dt-tablewrap">
+      <table class="dt-table" data-source="costs" data-row-key="vehicle">
+        <thead><tr>
+          <th data-field="vehicle">Vehicle</th>
+          <th data-field="revenue"><button type="button" class="dt-csort" data-sort="revenue">Revenue</button></th>
+          <th data-field="fuel"><button type="button" class="dt-csort" data-sort="fuel">Fuel</button></th>
+          <th data-field="emi"><button type="button" class="dt-csort" data-sort="emi">EMI</button></th>
+          <th data-field="driver_salary"><button type="button" class="dt-csort" data-sort="driver_salary">Driver salary</button></th>
+          <th data-field="net_profit"><button type="button" class="dt-csort" data-sort="net_profit">Net profit</button></th>
+        </tr></thead>
+        <tbody data-draw="t-cost"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="dt-foot">Source: monthly duty exports, January–November 2026, one row per duty (a duty in two exports is counted once). Months are by duty start date. Revenue is the duty subtotal including allowances, before tax; it includes charges on cancelled duties. The vehicle running-costs table above has real profit for November's EMI- and driver-salary-tracked vehicles; the rest of the page still shows revenue only.</p>
 </div>
 
 <script>
@@ -796,13 +827,84 @@ dash.draw('t-fleet', (el) => {
 });
 </script>
 
+<script>
+
+// November 2026 vehicle running costs: a static one-month dataset, not filtered by the controls above.
+dash.calc('cost_kpis', {
+  title: 'November 2026 cost totals', description: 'Revenue, fuel, EMI, driver salary and net profit, summed over the vehicles in the costs dataset.',
+  inputs: ['costs'],
+  fn: (costs) => {
+    const vehicles = costs.filter((r) => r.vehicle !== '(unassigned drivers)');
+    const sum = (k) => Math.round(d3.sum(costs, (r) => +r[k] || 0));
+    return [{
+      vehicles: vehicles.length, emi_vehicles: vehicles.filter((r) => +r.emi > 0).length,
+      revenue: sum('revenue'), fuel: sum('fuel'), emi: sum('emi'), driver_salary: sum('driver_salary'),
+      net_profit: sum('revenue') - sum('fuel') - sum('emi') - sum('driver_salary'),
+    }];
+  }
+});
+
+text('c-veh', 'cost_kpis', (r) => dtInt(r.vehicles));
+text('c-rev', 'cost_kpis', (r) => dtINR(r.revenue));
+text('c-fuel', 'cost_kpis', (r) => dtINR(r.fuel));
+text('c-emi', 'cost_kpis', (r) => dtINR(r.emi));
+text('c-emi-n', 'cost_kpis', (r) => dtInt(r.emi_vehicles));
+text('c-sal', 'cost_kpis', (r) => dtINR(r.driver_salary));
+dash.draw('c-net', (el) => {
+  const d = dash.data('cost_kpis');
+  skel(el, d.status);
+  const r = d.status === 'ok' && d.data[0];
+  el.style.color = r ? (r.net_profit >= 0 ? 'var(--color-ok)' : 'var(--color-bad)') : '';
+  el.textContent = r ? dtINR(r.net_profit) : '—';
+});
+
+document.querySelectorAll('.dt-csort').forEach((b) => b.addEventListener('click', () => dash.setParams({csort: b.dataset.sort})));
+dash.onData(() => {
+  const s = dash.params().csort || 'net_profit';
+  document.querySelectorAll('.dt-csort').forEach((b) => b.classList.toggle('is-on', b.dataset.sort === s));
+});
+
+dash.draw('t-cost', (el) => {
+  const d = dash.data('costs');
+  if (d.status !== 'ok') { el.replaceChildren(); return; }
+  const key = dash.params().csort || 'net_profit';
+  const rows = d.data.filter((r) => r.vehicle !== '(unassigned drivers)').slice()
+    .sort((a, b) => +b[key] - +a[key]);
+  const unassigned = d.data.find((r) => r.vehicle === '(unassigned drivers)');
+  const max = d3.max(rows, (r) => Math.abs(+r[key])) || 1;
+  const money = (v) => (v < 0 ? '−' : '') + dtINR(Math.abs(v));
+  const fmt = {revenue: dtINR, fuel: dtINR, emi: dtINR, driver_salary: dtINR, net_profit: money};
+  function row(r, muted) {
+    const tr = document.createElement('tr');
+    if (muted) tr.style.color = 'var(--color-fg-muted)';
+    ['vehicle', 'revenue', 'fuel', 'emi', 'driver_salary', 'net_profit'].forEach((k) => {
+      const td = document.createElement('td');
+      if (k === key && !muted) {
+        const bar = document.createElement('span');
+        bar.className = 'dt-bar'; bar.style.width = Math.round(Math.abs(+r[k]) / max * 60) + 'px';
+        bar.style.setProperty('--dt-c', +r.net_profit >= 0 ? 'var(--color-ok)' : 'var(--color-bad)');
+        td.appendChild(bar);
+      }
+      if (k === 'net_profit' && +r[k] < 0) td.style.color = 'var(--color-bad)';
+      td.appendChild(document.createTextNode(k === 'vehicle' ? r[k] : fmt[k](+r[k])));
+      tr.appendChild(td);
+    });
+    return tr;
+  }
+  const trs = rows.map((r) => row(r, false));
+  if (unassigned) trs.push(row(unassigned, true));
+  el.replaceChildren(...trs);
+});
+</script>
+
 <p class="dt-foot" id="loading">Loading data…</p>
 </div>
 <script>
 dash.render();
-Promise.all([d3.csv('data/duties.csv'), d3.csv('data/fuel.csv')]).then(([duties, fuel]) => {
+Promise.all([d3.csv('data/duties.csv'), d3.csv('data/fuel.csv'), d3.csv('data/costs.csv')]).then(([duties, fuel, costs]) => {
   dash.load('duties', duties);
   dash.load('fuel', fuel);
+  dash.load('costs', costs);
   document.getElementById('loading').textContent = 'Data last built: 03 Dec 2026.';
   dash.start();
 }).catch(() => { document.getElementById('loading').textContent = 'The data could not load. Please refresh the page.'; });
