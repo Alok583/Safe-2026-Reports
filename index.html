@@ -316,7 +316,18 @@ window.dash = (() => {
     </div>
   </section>
 
-  <p class="dt-foot">Source: monthly duty exports, January–November 2026, one row per duty (a duty in two exports is counted once). Months are by duty start date. Revenue is the duty subtotal including allowances, before tax; it includes charges on cancelled duties. The vehicle running-costs table above has real profit for November's EMI- and driver-salary-tracked vehicles; the rest of the page still shows revenue only.</p>
+  <section class="dt-sec" id="spend">
+    <h2 class="dt-sec-h">Where November 2026's money went</h2>
+    <p class="dt-cap">Fuel and the amount paid to vendors cover all of November's business; EMI and driver salary cover the vehicles in the table above. Of <b data-draw="sp-rev">—</b> revenue, <b data-draw="sp-spent">—</b> (<span data-draw="sp-spent-pct">—</span> of revenue) went to these four costs, leaving <b data-draw="sp-kept">—</b> (<span data-draw="sp-kept-pct">—</span>).</p>
+  </section>
+
+  <section class="dt-card" id="spend-chart">
+    <h2 class="dt-h">Spend by category, November 2026</h2>
+    <p class="dt-cap">Each slice is that category's share of these four costs. Point at a slice or legend row for its share of revenue too.</p>
+    <div class="dt-chart dt-donut" data-draw="ch-spend" data-source="spend"></div>
+  </section>
+
+  <p class="dt-foot">Source: monthly duty exports, January–November 2026, one row per duty (a duty in two exports is counted once). Months are by duty start date. Revenue is the duty subtotal including allowances, before tax; it includes charges on cancelled duties. The vehicle running-costs and spend-by-category sections above have real profit for November 2026; the rest of the page still shows revenue only.</p>
 </div>
 
 <script>
@@ -907,8 +918,43 @@ dash.calc('cost_kpis', {
     }];
   }
 });
+dash.calc('spend', {
+  title: 'Spend by category, November 2026', description: 'Fuel, EMI, driver salary and amount paid to vendors in November, each with its share of total spend and of revenue.',
+  inputs: ['duties', 'fuel', 'costs'],
+  fn: (duties, fuel, costs) => {
+    const nov = (rows) => rows.filter((r) => r.month === '2026-11');
+    const revenue = Math.round(d3.sum(nov(duties), (r) => +r.revenue || 0));
+    const items = [
+      {category: 'Fuel', amount: Math.round(d3.sum(nov(fuel), (r) => +r.amount || 0))},
+      {category: 'EMI', amount: Math.round(d3.sum(costs, (r) => +r.emi || 0))},
+      {category: 'Driver salary', amount: Math.round(d3.sum(costs, (r) => +r.driver_salary || 0))},
+      {category: 'Paid to vendors', amount: Math.round(d3.sum(nov(duties), (r) => +r.vendor_cost || 0))},
+    ];
+    const total = d3.sum(items, (r) => r.amount);
+    return items.map((r) => ({...r, pct_of_spend: total ? Math.round(r.amount / total * 1000) / 10 : 0,
+      pct_of_revenue: revenue ? Math.round(r.amount / revenue * 1000) / 10 : 0}));
+  }
+});
+dash.calc('spend_kpis', {
+  title: 'Spend totals, November 2026', description: 'Revenue, the total of the four costs, and what is left after them.',
+  inputs: ['spend', 'duties'],
+  fn: (spend, duties) => {
+    const revenue = Math.round(d3.sum(duties.filter((r) => r.month === '2026-11'), (r) => +r.revenue || 0));
+    const spent = Math.round(d3.sum(spend, (r) => r.amount));
+    return [{
+      revenue, spent, kept: revenue - spent,
+      spent_pct: revenue ? Math.round(spent / revenue * 1000) / 10 : 0,
+      kept_pct: revenue ? Math.round((revenue - spent) / revenue * 1000) / 10 : 0,
+    }];
+  }
+});
 
 window.dtPct = (v) => (v === null || v === undefined) ? '—' : v + '%';
+text('sp-rev', 'spend_kpis', (r) => dtINR(r.revenue));
+text('sp-spent', 'spend_kpis', (r) => dtINR(r.spent));
+text('sp-spent-pct', 'spend_kpis', (r) => dtPct(r.spent_pct));
+text('sp-kept', 'spend_kpis', (r) => dtINR(r.kept));
+text('sp-kept-pct', 'spend_kpis', (r) => dtPct(r.kept_pct) + ' of revenue');
 text('c-veh', 'cost_kpis', (r) => dtInt(r.vehicles));
 text('c-rev', 'cost_kpis', (r) => dtINR(r.revenue));
 text('c-fuel', 'cost_kpis', (r) => dtINR(r.fuel));
@@ -966,6 +1012,38 @@ dash.draw('t-cost', (el) => {
   const trs = rows.map((r) => row(r, false));
   if (unassigned) trs.push(row(unassigned, true));
   el.replaceChildren(...trs);
+});
+
+dash.draw('ch-spend', (el) => {
+  const d = dash.data('spend');
+  if (notReady(el, d)) return;
+  skel2(el, d.status);
+  el.replaceChildren();
+  const rows = d.data;
+  const S = Math.min(220, el.clientWidth), R = S / 2;
+  const color = (i) => dash.colors[i % dash.colors.length];
+  const total = d3.sum(rows, (r) => r.amount);
+  const svg = d3.select(el).append('svg').attr('width', S).attr('height', S).attr('viewBox', `${-R} ${-R} ${S} ${S}`)
+    .attr('role', 'img').attr('aria-label', 'Donut chart of November 2026 spend by category: fuel, EMI, driver salary and amount paid to vendors');
+  const arcs = d3.pie().sort(null).value((r) => r.amount)(rows);
+  const tip = tipFor(el);
+  svg.selectAll('path').data(arcs).join('path').attr('d', d3.arc().innerRadius(R * 0.58).outerRadius(R - 2).padAngle(0.012))
+    .style('fill', (a, i) => color(i))
+    .on('pointermove', (ev, a) => tip.show(ev, [a.data.category, dtINR(a.data.amount), a.data.pct_of_spend + '% of these costs', a.data.pct_of_revenue + '% of revenue']))
+    .on('pointerleave', tip.hide);
+  svg.append('text').attr('text-anchor', 'middle').attr('class', 'dt-val').attr('dy', '-0.1em').style('font-size', 'var(--cds-font-size-heading)').text(dtINR(total));
+  svg.append('text').attr('text-anchor', 'middle').attr('dy', '1.3em').text('spent, Nov 2026');
+  const ul = document.createElement('ul');
+  ul.className = 'dt-dlist';
+  rows.forEach((r, i) => {
+    const li = document.createElement('li');
+    const sw = document.createElement('span'); sw.className = 'dt-sw'; sw.style.background = color(i);
+    const nm = document.createElement('span'); nm.textContent = r.category + ' (' + dtINR(r.amount) + ')';
+    const v = document.createElement('span'); v.textContent = r.pct_of_spend + '% · ' + r.pct_of_revenue + '% of rev';
+    li.append(sw, nm, v);
+    ul.appendChild(li);
+  });
+  el.appendChild(ul);
 });
 </script>
 
