@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duties 2026</title>
+<style>
+:root{
+  --color-fg:#1b1b1a;--color-fg-muted:#62625d;--color-bg:#f4f3ef;--color-panel:#ffffff;--color-border-line:#e3e1da;
+  --color-ok:#2e8b57;--color-warn:#c98a00;--color-bad:#c4402f;
+  --font-anthropic-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--font-anthropic-serif:Georgia,"Times New Roman",serif;
+  --cds-font-size-caption:12px;--cds-font-size-body:14px;--cds-font-size-heading:16px;--cds-font-size-title:26px;--cds-font-weight-medium:600;
+  --cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:14px;--cds-gap-lg:22px;--cds-gap-xl:32px;
+  --cds-pad-sm:8px;--cds-pad-md:12px;--cds-pad-lg:16px;--cds-radius:10px;
+  --cds-chart-grid:#ecebe6;--cds-chart-status-critical:#d6453a;--cds-text-secondary:#6b6b66;
+  --cds-surface-popover:#ffffff;--cds-border:#dddbd3;--cds-shadow-popover:0 6px 20px rgba(0,0,0,.12);
+}
+@media (prefers-color-scheme: dark){:root{
+  --color-fg:#ecebe6;--color-fg-muted:#a3a29b;--color-bg:#191918;--color-panel:#232322;--color-border-line:#363634;
+  --color-ok:#4fbf80;--color-bad:#ec6a5a;--cds-chart-grid:#30302e;--cds-text-secondary:#a3a29b;
+  --cds-surface-popover:#2a2a28;--cds-border:#3d3d3a;--cds-shadow-popover:0 6px 20px rgba(0,0,0,.5);
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(--font-anthropic-sans);font-size:var(--cds-font-size-body);line-height:1.45}
+#dash-root{max-width:1280px;margin:0 auto;padding:28px 20px 40px}
+.dash-select{font:inherit;color:var(--color-fg);background-color:var(--color-panel);border:1px solid var(--color-border-line);border-radius:8px;padding:7px 10px}
+.dash-skeleton{opacity:.35}
+#loading{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script>
+// Minimal stand-in for the dashboard engine the page was written for: data, calcs, drawings and filters.
+window.dash = (() => {
+  const DEFAULTS = {month: '', customer: '', vgroup: '', dtype: '', status: '', vendor: '', vsort: 'revenue', fsort: 'after_fuel'};
+  const raw = {}, calcs = {}, draws = {}, ons = [];
+  let params = {...DEFAULTS}, cache = {}, ready = false;
+  function data(id) {
+    if (!ready) return {status: 'loading', data: []};
+    if (raw[id]) return {status: 'ok', data: raw[id]};
+    if (calcs[id]) {
+      if (!(id in cache)) cache[id] = calcs[id].fn(...calcs[id].inputs.map((i) => data(i).data));
+      return {status: 'ok', data: cache[id]};
+    }
+    return {status: 'missing', data: []};
+  }
+  function render() {
+    cache = {};
+    ons.forEach((f) => f());
+    Object.entries(draws).forEach(([name, fn]) => document.querySelectorAll(`[data-draw="${name}"]`).forEach((el) => {
+      try { fn(el); } catch (e) { console.error(name, e); }
+    }));
+  }
+  let t;
+  window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(render, 150); });
+  return {
+    colors: ['#2a78d6', '#eb6834', '#2e9e6b', '#8a5cd6', '#d6a12a', '#d6336c', '#16a2b8'],
+    data,
+    calc: (id, o) => { calcs[id] = o; },
+    draw: (name, fn) => { if (fn) draws[name] = fn; else render(); },
+    onData: (fn) => { ons.push(fn); },
+    params: () => ({...params}),
+    setParams: (p) => { Object.assign(params, p); render(); },
+    resetParams: () => { params = {...DEFAULTS}; render(); },
+    setLink: () => {},
+    load: (id, rows) => { raw[id] = rows; },
+    start: () => { ready = true; render(); },
+    render
+  };
+})();
+</script>
+</head>
+<body>
+<div id="dash-root">
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+.dt-wrap{display:flex;flex-direction:column;gap:var(--cds-gap-lg)}
+.dt-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--cds-gap-md)}
+.dt-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0}
+.dt-lede{color:var(--color-fg-muted);margin:var(--cds-gap-xs) 0 0;max-width:70ch}
+.dt-lede b{color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
+.dt-slicers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--cds-gap-sm);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-md)}
+.dt-slicer{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dt-slicer span{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.dt-slicer select{width:100%;min-width:0}
+.dt-active{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cds-gap-xs);min-height:28px}
+.dt-active-label{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.dt-chips{display:contents}
+.dt-chip{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:var(--cds-font-size-caption);padding:3px 10px;border-radius:999px;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg);cursor:pointer}
+.dt-chip:hover{border-color:var(--color-fg-muted)}
+.dt-clear{font:inherit;font-size:var(--cds-font-size-caption);background:none;border:none;color:var(--color-fg-muted);text-decoration:underline;cursor:pointer;padding:3px 4px}
+.dt-clear:disabled{opacity:.4;cursor:default;text-decoration:none}
+.dt-hint{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.dt-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:var(--cds-gap-md)}
+.dt-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg);min-width:0}
+.dt-kpi{border-top:3px solid var(--kpi-c,var(--color-border-line))}
+.dt-label{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.dt-big{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);font-variant-numeric:tabular-nums;margin-top:var(--cds-gap-xs);white-space:nowrap}
+.dt-sub{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-top:var(--cds-gap-xs)}
+.dt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:var(--cds-gap-md)}
+.dt-h{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0}
+.dt-cap{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:2px 0 var(--cds-gap-sm)}
+.dt-chart{position:relative;min-height:260px}
+.dt-chart svg{display:block;width:100%;overflow:visible}
+.dt-chart text{font-size:var(--cds-font-size-caption);fill:var(--cds-text-secondary)}
+.dt-chart .dt-val{fill:var(--color-fg)}
+.dt-chart .tick line{stroke:var(--cds-chart-grid)} .dt-chart .domain{display:none}
+.dt-click{cursor:pointer}
+.dt-tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:var(--cds-pad-sm);font-size:var(--cds-font-size-caption);white-space:nowrap;z-index:3}
+.dt-legend{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-bottom:var(--cds-gap-xs)}
+.dt-sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.dt-sw-line{height:3px;vertical-align:2px;border-radius:2px}
+.dt-donut{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cds-gap-md)}
+.dt-donut svg{flex:0 0 auto;width:auto}
+.dt-dlist{flex:1 1 180px;list-style:none;margin:0;padding:0;font-size:var(--cds-font-size-caption);min-width:0}
+.dt-dlist li{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--color-border-line)}
+.dt-dlist li span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt-dlist li span:last-child{font-variant-numeric:tabular-nums;color:var(--color-fg-muted)}
+.dt-tablewrap{overflow-x:auto}
+.dt-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:var(--cds-font-size-body)}
+.dt-table th,.dt-table td{padding:7px 8px;border-bottom:1px solid var(--color-border-line);text-align:right;white-space:nowrap}
+.dt-table th:nth-child(-n+3),.dt-table td:nth-child(-n+3){text-align:left}
+.dt-table th{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-weight:var(--cds-font-weight-medium)}
+.dt-table tbody tr:hover{background:var(--color-bg)}
+.dt-sort{font:inherit;color:inherit;background:none;border:none;padding:0;cursor:pointer}
+.dt-sort.is-on{color:var(--color-fg);text-decoration:underline;text-underline-offset:3px}
+.dt-bar{display:inline-block;height:6px;border-radius:3px;background:var(--dt-c);vertical-align:middle;margin-right:6px}
+.dt-err{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.dt-sec{border-top:1px solid var(--color-border-line);padding-top:var(--cds-gap-lg)}
+.dt-sec-h{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0}
+.dt-sec .dt-cap b{color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
+.dt-fsort{font:inherit;color:inherit;background:none;border:none;padding:0;cursor:pointer}
+.dt-fsort.is-on{color:var(--color-fg);text-decoration:underline;text-underline-offset:3px}
+.dt-foot{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0}
+</style>
+
+<div class="dt-wrap">
+  <header class="dt-head" id="summary">
+    <div>
+      <h1 class="dt-title">Duties 2026</h1>
+      <p class="dt-lede">Showing <b data-draw="scope">—</b>: revenue <b data-draw="s-rev" data-source="kpis" data-field="revenue" data-row="0">—</b> from <b data-draw="s-duties" data-source="kpis" data-field="duties" data-row="0">—</b> duties, <b data-draw="s-cancel" data-source="kpis" data-field="cancel_rate" data-row="0">—</b> cancelled.</p>
+    </div>
+  </header>
+
+  <section class="dt-slicers" id="filters" aria-label="Filters">
+    <label class="dt-slicer"><span>Month</span><select class="dash-select" data-draw="sel-month" aria-label="Month"></select></label>
+    <label class="dt-slicer"><span>Customer</span><select class="dash-select" data-draw="sel-customer" aria-label="Customer"></select></label>
+    <label class="dt-slicer"><span>Vehicle group</span><select class="dash-select" data-draw="sel-vgroup" aria-label="Vehicle group"></select></label>
+    <label class="dt-slicer"><span>Duty type</span><select class="dash-select" data-draw="sel-dtype" aria-label="Duty type"></select></label>
+    <label class="dt-slicer"><span>Status</span><select class="dash-select" id="f-status" aria-label="Status"><option value="">All statuses</option><option value="ran">Ran (billed / completed)</option><option value="cancelled">Cancelled</option></select></label>
+    <label class="dt-slicer"><span>Car source</span><select class="dash-select" id="f-vendor" aria-label="Car source"><option value="">Own and vendor cars</option><option value="own">Own cars</option><option value="vendor">Vendor cars</option></select></label>
+  </section>
+
+  <div class="dt-active" id="active-filters">
+    <span class="dt-active-label">Filters:</span>
+    <span class="dt-chips" data-draw="chips">—</span>
+    <button type="button" class="dt-clear" id="clear-all">Clear all</button>
+    <span class="dt-hint">Tip: click any bar, slice or month to filter the whole page.</span>
+  </div>
+
+  <section class="dt-tiles" id="kpis">
+    <div class="dt-card dt-kpi" data-kpi="0"><div class="dt-label">Revenue</div><div class="dt-big" data-draw="k-rev" data-source="kpis" data-field="revenue" data-row="0">—</div><div class="dt-sub">before tax, incl. allowances</div></div>
+    <div class="dt-card dt-kpi" data-kpi="1"><div class="dt-label">Duties</div><div class="dt-big" data-draw="k-duties" data-source="kpis" data-field="duties" data-row="0">—</div><div class="dt-sub"><span data-draw="k-ran" data-source="kpis" data-field="ran" data-row="0">—</span> ran</div></div>
+    <div class="dt-card dt-kpi" style="--kpi-c:var(--cds-chart-status-critical)"><div class="dt-label">Cancellation rate</div><div class="dt-big" data-draw="k-cancel" data-source="kpis" data-field="cancel_rate" data-row="0">—</div><div class="dt-sub"><span data-draw="k-cancelled" data-source="kpis" data-field="cancelled" data-row="0">—</span> cancelled</div></div>
+    <div class="dt-card dt-kpi" data-kpi="2"><div class="dt-label">Revenue per duty</div><div class="dt-big" data-draw="k-rpd" data-source="kpis" data-field="rev_per_duty" data-row="0">—</div><div class="dt-sub">per duty that ran</div></div>
+    <div class="dt-card dt-kpi" data-kpi="3"><div class="dt-label">Kilometres</div><div class="dt-big" data-draw="k-km" data-source="kpis" data-field="km" data-row="0">—</div><div class="dt-sub">on duties that ran</div></div>
+    <div class="dt-card dt-kpi" data-kpi="4"><div class="dt-label">Active vehicles</div><div class="dt-big" data-draw="k-veh" data-source="kpis" data-field="vehicles" data-row="0">—</div><div class="dt-sub"><span data-draw="k-cust" data-source="kpis" data-field="customers" data-row="0">—</span> customers</div></div>
+  </section>
+
+  <section class="dt-card" id="trend">
+    <h2 class="dt-h">Revenue and duties by month</h2>
+    <p class="dt-cap">Click a month to filter the page to it.</p>
+    <div class="dt-legend"><span><i class="dt-sw" data-sw="0"></i>Revenue (left axis)</span><span><i class="dt-sw dt-sw-line" data-sw="1"></i>Duties (right axis)</span></div>
+    <div class="dt-chart" data-draw="ch-trend" data-source="by_month"></div>
+  </section>
+
+  <section class="dt-grid">
+    <div class="dt-card" id="customers">
+      <h2 class="dt-h">Top 10 customers by revenue</h2>
+      <p class="dt-cap">Click a customer to filter.</p>
+      <div class="dt-chart" data-draw="ch-cust" data-source="by_customer"></div>
+    </div>
+    <div class="dt-card" id="vehicle-groups">
+      <h2 class="dt-h">Revenue by vehicle group</h2>
+      <p class="dt-cap">Top 10 groups. Click one to filter.</p>
+      <div class="dt-chart" data-draw="ch-vgroup" data-source="by_vgroup"></div>
+    </div>
+  </section>
+
+  <section class="dt-grid">
+    <div class="dt-card" id="duty-types">
+      <h2 class="dt-h">Duties by duty type</h2>
+      <p class="dt-cap">Click a slice to filter.</p>
+      <div class="dt-chart dt-donut" data-draw="ch-dtype" data-source="by_dtype"></div>
+    </div>
+    <div class="dt-card" id="cancellations">
+      <h2 class="dt-h">Cancellation rate by month</h2>
+      <p class="dt-cap">Share of duties cancelled.</p>
+      <div class="dt-chart" data-draw="ch-cancel" data-source="by_month"></div>
+    </div>
+  </section>
+
+  <section class="dt-card" id="top-vehicles">
+    <h2 class="dt-h">Top 20 vehicles</h2>
+    <p class="dt-cap">Duties that ran, by number plate. Click a column name to rank by it; Revenue / duty ranks vehicles with 20+ duties.</p>
+    <div class="dt-tablewrap">
+      <table class="dt-table" data-source="top_vehicles" data-row-key="vehicle">
+        <thead><tr>
+          <th data-field="vehicle">Vehicle</th>
+          <th data-field="vehicle_name">Model</th>
+          <th data-field="vehicle_group">Group</th>
+          <th data-field="duties"><button type="button" class="dt-sort" data-sort="duties">Duties</button></th>
+          <th data-field="revenue"><button type="button" class="dt-sort" data-sort="revenue">Revenue</button></th>
+          <th data-field="km"><button type="button" class="dt-sort" data-sort="km">Km</button></th>
+          <th data-field="rev_per_duty"><button type="button" class="dt-sort" data-sort="rev_per_duty">Revenue / duty</button></th>
+        </tr></thead>
+        <tbody data-draw="t-veh"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dt-sec" id="fuel">
+    <h2 class="dt-sec-h">Fuel: company-fuelled fleet</h2>
+    <p class="dt-cap">From the fuel log, which covers <b data-draw="f-veh" data-source="fuel_kpis" data-field="vehicles" data-row="0">—</b> vehicles. This part follows the Month filter only; customer, vehicle group, duty type and status don't apply to fuel. June's log looks incomplete (far fewer fill-ups than other months).</p>
+  </section>
+
+  <section class="dt-tiles" id="fuel-kpis">
+    <div class="dt-card dt-kpi" data-kpi="3"><div class="dt-label">Fuel spend</div><div class="dt-big" data-draw="f-spend" data-source="fuel_kpis" data-field="spend" data-row="0">—</div><div class="dt-sub"><span data-draw="f-fills" data-source="fuel_kpis" data-field="fills" data-row="0">—</span> fill-ups</div></div>
+    <div class="dt-card dt-kpi" data-kpi="4"><div class="dt-label">Fuel share of fleet revenue</div><div class="dt-big" data-draw="f-share" data-source="fuel_kpis" data-field="fuel_share" data-row="0">—</div><div class="dt-sub">fleet revenue <span data-draw="f-frev" data-source="fuel_kpis" data-field="fleet_revenue" data-row="0">—</span></div></div>
+    <div class="dt-card dt-kpi" data-kpi="5"><div class="dt-label">Fleet revenue after fuel</div><div class="dt-big" data-draw="f-after" data-source="fuel_kpis" data-field="after_fuel" data-row="0">—</div><div class="dt-sub">revenue minus fuel</div></div>
+    <div class="dt-card dt-kpi" data-kpi="2"><div class="dt-label">Fuel cost per km</div><div class="dt-big" data-draw="f-cpk" data-source="fuel_kpis" data-field="cost_per_km" data-row="0">—</div><div class="dt-sub">km between fill-ups; gaps over 2,000 km (odometer typos) left out</div></div>
+  </section>
+
+  <section class="dt-grid">
+    <div class="dt-card" id="fuel-by-month">
+      <h2 class="dt-h">Fuel spend by month</h2>
+      <p class="dt-cap">Click a month to filter.</p>
+      <div class="dt-legend"><span><i class="dt-sw" data-sw="0"></i>Diesel</span><span><i class="dt-sw" data-sw="1"></i>Petrol</span><span><i class="dt-sw" data-sw="2"></i>CNG</span></div>
+      <div class="dt-chart" data-draw="ch-fuel" data-source="fuel_by_month"></div>
+    </div>
+    <div class="dt-card" id="fuel-share">
+      <h2 class="dt-h">Fuel as a share of fleet revenue</h2>
+      <p class="dt-cap">Fuel spend ÷ revenue of the same vehicles, each month.</p>
+      <div class="dt-chart" data-draw="ch-fshare" data-source="fuel_by_month"></div>
+    </div>
+  </section>
+
+  <section class="dt-card" id="fleet">
+    <h2 class="dt-h">Revenue after fuel, by vehicle</h2>
+    <p class="dt-cap">Top 20 company-fuelled vehicles. Revenue is from duties that ran. Click a column name to rank by it. Still not full profit: driver pay, EMI and maintenance aren't in the data.</p>
+    <div class="dt-tablewrap">
+      <table class="dt-table" data-source="fleet" data-row-key="vehicle">
+        <thead><tr>
+          <th data-field="vehicle">Vehicle</th>
+          <th data-field="vehicle_name">Model</th>
+          <th data-field="fuel_type">Fuel</th>
+          <th data-field="duties">Duties</th>
+          <th data-field="revenue"><button type="button" class="dt-fsort" data-sort="revenue">Revenue</button></th>
+          <th data-field="fuel"><button type="button" class="dt-fsort" data-sort="fuel">Fuel spend</button></th>
+          <th data-field="after_fuel"><button type="button" class="dt-fsort" data-sort="after_fuel">After fuel</button></th>
+          <th data-field="fuel_pct"><button type="button" class="dt-fsort" data-sort="fuel_pct">Fuel %</button></th>
+          <th data-field="cost_per_km"><button type="button" class="dt-fsort" data-sort="cost_per_km">Fuel ₹/km</button></th>
+        </tr></thead>
+        <tbody data-draw="t-fleet"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="dt-foot">Source: monthly duty exports, January–November 2026, one row per duty (a duty in two exports is counted once). Months are by duty start date. Revenue is the duty subtotal including allowances, before tax; it includes charges on cancelled duties. Real profit per vehicle needs running costs (fuel, driver pay, EMI) that the exports don't hold.</p>
+</div>
+
+<script>
+// Shared filter logic: every chart applies all filters except its own dimension (cross-filtering).
+window.dtFilter = (rows, p, except) => rows.filter((r) =>
+  r.month >= '2026-01' && r.month <= '2026-11'
+  && (except === 'month' || !p.month || r.month === p.month)
+  && (except === 'customer' || !p.customer || r.customer === p.customer)
+  && (except === 'vgroup' || !p.vgroup || r.vehicle_group === p.vgroup)
+  && (except === 'dtype' || !p.dtype || r.duty_type === p.dtype)
+  && (!p.status || (p.status === 'cancelled' ? r.status === 'Cancelled' : r.status !== 'Cancelled'))
+  && (!p.vendor || r.vendor_car === (p.vendor === 'vendor' ? 'Yes' : 'No')));
+
+dash.calc('kpis', {
+  title: 'Headline figures', description: 'Revenue, duties, cancellations, km, vehicles and customers for the current filters.',
+  inputs: ['duties'],
+  fn: (duties) => {
+    const p = dash.params();
+    const r = dtFilter(duties, p);
+    const ran = r.filter((x) => x.status !== 'Cancelled');
+    const revenue = Math.round(d3.sum(r, (x) => +x.revenue || 0));
+    return [{
+      revenue, duties: r.length, ran: ran.length, cancelled: r.length - ran.length,
+      cancel_rate: r.length ? Math.round((r.length - ran.length) / r.length * 1000) / 10 : 0,
+      km: Math.round(d3.sum(ran, (x) => +x.km || 0)),
+      rev_per_duty: ran.length ? Math.round(d3.sum(ran, (x) => +x.revenue || 0) / ran.length) : 0,
+      vehicles: new Set(ran.map((x) => x.vehicle).filter(Boolean)).size,
+      customers: new Set(r.map((x) => x.customer)).size
+    }];
+  }
+});
+dash.calc('by_month', {
+  title: 'By month', description: 'Revenue, duties and cancellations per start month, for every filter except month.',
+  inputs: ['duties'],
+  fn: (duties) => {
+    const p = dash.params();
+    return d3.rollups(dtFilter(duties, p, 'month'), (g) => {
+      const cancelled = g.filter((x) => x.status === 'Cancelled').length;
+      return {revenue: Math.round(d3.sum(g, (x) => +x.revenue || 0)), duties: g.length, cancelled,
+        cancel_rate: Math.round(cancelled / g.length * 1000) / 10};
+    }, (x) => x.month).map(([month, v]) => ({month, ...v})).sort((a, b) => d3.ascending(a.month, b.month));
+  }
+});
+dash.calc('by_customer', {
+  title: 'By customer', description: 'Top 10 customers by revenue, for every filter except customer.',
+  inputs: ['duties'],
+  fn: (duties) => {
+    const p = dash.params();
+    const r = dtFilter(duties, p, 'customer');
+    const total = d3.sum(r, (x) => +x.revenue || 0) || 1;
+    return d3.rollups(r, (g) => ({revenue: Math.round(d3.sum(g, (x) => +x.revenue || 0)), duties: g.length}), (x) => x.customer || '(none)')
+      .map(([customer, v]) => ({customer, ...v, share: Math.round(v.revenue / total * 1000) / 10}))
+      .sort((a, b) => b.revenue - a.revenue).slice(0, 10);
+  }
+});
+dash.calc('by_vgroup', {
+  title: 'By vehicle group', description: 'Top 10 vehicle groups by revenue, for every filter except vehicle group.',
+  inputs: ['duties'],
+  fn: (duties) => {
+    const p = dash.params();
+    return d3.rollups(dtFilter(duties, p, 'vgroup'), (g) => ({revenue: Math.round(d3.sum(g, (x) => +x.revenue || 0)), duties: g.length}), (x) => x.vehicle_group || '(none)')
+      .map(([vehicle_group, v]) => ({vehicle_group, ...v})).sort((a, b) => b.revenue - a.revenue).slice(0, 10);
+  }
+});
+dash.calc('by_dtype', {
+  title: 'By duty type', description: 'Duties per duty type (top 6, the rest as Other), for every filter except duty type.',
+  inputs: ['duties'],
+  fn: (duties) => {
+    const p = dash.params();
+    const all = d3.rollups(dtFilter(duties, p, 'dtype'), (g) => ({duties: g.length, revenue: Math.round(d3.sum(g, (x) => +x.revenue || 0))}), (x) => x.duty_type || '(none)')
+      .map(([duty_type, v]) => ({duty_type, ...v})).sort((a, b) => b.duties - a.duties);
+    const top = all.slice(0, 6), rest = all.slice(6);
+    if (rest.length) top.push({duty_type: 'Other (' + rest.length + ' types)', duties: d3.sum(rest, (x) => x.duties), revenue: d3.sum(rest, (x) => x.revenue), other: true});
+    return top;
+  }
+});
+dash.calc('top_vehicles', {
+  title: 'Top vehicles', description: 'Top 20 vehicles by the chosen measure, over duties that ran, for the current filters.',
+  inputs: ['duties'],
+  fn: (duties) => {
+    const p = dash.params();
+    const sortBy = p.vsort || 'revenue';
+    const ran = dtFilter(duties, p).filter((x) => x.status !== 'Cancelled' && x.vehicle);
+    return d3.rollups(ran, (g) => {
+      const revenue = Math.round(d3.sum(g, (x) => +x.revenue || 0));
+      return {vehicle_name: g[g.length - 1].vehicle_name, vehicle_group: g[g.length - 1].vehicle_group, duties: g.length, revenue,
+        km: Math.round(d3.sum(g, (x) => +x.km || 0)), rev_per_duty: Math.round(revenue / g.length)};
+    }, (x) => x.vehicle).map(([vehicle, v]) => ({vehicle, ...v}))
+      .filter((v) => sortBy !== 'rev_per_duty' || v.duties >= 20)
+      .sort((a, b) => b[sortBy] - a[sortBy]).slice(0, 20);
+  }
+});
+
+// Fuel: follows the month filter only
+window.dtFuelRows = (fuel, p) => fuel.filter((r) => r.month >= '2026-01' && r.month <= '2026-11' && (!p.month || r.month === p.month));
+window.dtFleetDuties = (duties, vehicles, p) => duties.filter((r) => r.month >= '2026-01' && r.month <= '2026-11'
+  && (!p.month || r.month === p.month) && r.status !== 'Cancelled' && vehicles.has(r.vehicle));
+
+dash.calc('fuel_kpis', {
+  title: 'Fuel headline figures', description: 'Fuel spend, fill-ups, fuel share of fleet revenue and fuel cost per km, for the month filter.',
+  inputs: ['fuel', 'duties'],
+  fn: (fuel, duties) => {
+    const p = dash.params();
+    const f = dtFuelRows(fuel, p);
+    const vehicles = new Set(f.map((r) => r.vehicle).filter(Boolean));
+    const spend = Math.round(d3.sum(f, (r) => +r.amount || 0));
+    const fleet_revenue = Math.round(d3.sum(dtFleetDuties(duties, vehicles, p), (r) => +r.revenue || 0));
+    const withKm = f.filter((r) => +r.km > 0 && +r.km <= 2000);
+    return [{spend, fills: f.length, vehicles: vehicles.size, fleet_revenue, after_fuel: fleet_revenue - spend,
+      fuel_share: fleet_revenue ? Math.round(spend / fleet_revenue * 1000) / 10 : 0,
+      cost_per_km: Math.round(d3.sum(withKm, (r) => +r.amount) / (d3.sum(withKm, (r) => +r.km) || 1) * 100) / 100}];
+  }
+});
+dash.calc('fuel_by_month', {
+  title: 'Fuel by month', description: 'Fuel spend per month by fuel type, and fuel as a share of the same vehicles’ revenue.',
+  inputs: ['fuel', 'duties'],
+  fn: (fuel, duties) => {
+    const f = fuel.filter((r) => r.month >= '2026-01' && r.month <= '2026-11');
+    const vehicles = new Set(f.map((r) => r.vehicle).filter(Boolean));
+    const rev = d3.rollup(dtFleetDuties(duties, vehicles, {}), (g) => d3.sum(g, (r) => +r.revenue || 0), (r) => r.month);
+    return d3.rollups(f, (g) => {
+      const by = (t) => Math.round(d3.sum(g.filter((r) => r.fuel_type === t), (r) => +r.amount || 0));
+      const total = Math.round(d3.sum(g, (r) => +r.amount || 0));
+      return {diesel: by('Diesel'), petrol: by('Petrol'), cng: by('CNG'), total, fills: g.length};
+    }, (r) => r.month).map(([month, v]) => {
+      const fleet_revenue = Math.round(rev.get(month) || 0);
+      return {month, ...v, fleet_revenue, fuel_share: fleet_revenue ? Math.round(v.total / fleet_revenue * 1000) / 10 : 0};
+    }).sort((a, b) => d3.ascending(a.month, b.month));
+  }
+});
+dash.calc('fleet', {
+  title: 'Revenue after fuel by vehicle', description: 'For each company-fuelled vehicle: revenue from duties that ran, fuel spend, and what is left, for the month filter.',
+  inputs: ['fuel', 'duties'],
+  fn: (fuel, duties) => {
+    const p = dash.params();
+    const sortBy = p.fsort || 'after_fuel';
+    const f = dtFuelRows(fuel, p);
+    const vehicles = new Set(f.map((r) => r.vehicle).filter(Boolean));
+    const rev = d3.rollup(dtFleetDuties(duties, vehicles, p), (g) => ({duties: g.length, revenue: d3.sum(g, (r) => +r.revenue || 0)}), (r) => r.vehicle);
+    return d3.rollups(f, (g) => {
+      const fuelSpend = Math.round(d3.sum(g, (r) => +r.amount || 0));
+      const withKm = g.filter((r) => +r.km > 0 && +r.km <= 2000);
+      const km = d3.sum(withKm, (r) => +r.km);
+      return {vehicle_name: g[g.length - 1].vehicle_name, fuel_type: g[g.length - 1].fuel_type, fuel: fuelSpend,
+        cost_per_km: km ? Math.round(d3.sum(withKm, (r) => +r.amount) / km * 100) / 100 : 0};
+    }, (r) => r.vehicle).map(([vehicle, v]) => {
+      const r = rev.get(vehicle) || {duties: 0, revenue: 0};
+      const revenue = Math.round(r.revenue);
+      return {vehicle, ...v, duties: r.duties, revenue, after_fuel: revenue - v.fuel, fuel_pct: revenue ? Math.round(v.fuel / revenue * 1000) / 10 : 0};
+    }).filter((v) => !(sortBy === 'fuel_pct' && v.revenue === 0))
+      .sort((a, b) => b[sortBy] - a[sortBy]).slice(0, 20);
+  }
+});
+
+window.dtINR = (v) => v >= 1e7 ? '₹' + (v / 1e7).toFixed(2) + ' Cr' : v >= 1e5 ? '₹' + (v / 1e5).toFixed(1) + ' L' : '₹' + Math.round(v).toLocaleString('en-IN');
+window.dtInt = (v) => Math.round(v).toLocaleString('en-IN');
+window.dtMonth = (m) => d3.utcFormat('%b')(new Date(m + '-01T00:00:00Z'));
+window.dtMonthLong = (m) => d3.utcFormat('%B %Y')(new Date(m + '-01T00:00:00Z'));
+window.dtToggle = (name, value) => dash.setParams({[name]: dash.params()[name] === value ? '' : value});
+</script>
+
+<script>
+const P_LABEL = {month: 'Month', customer: 'Customer', vgroup: 'Vehicle group', dtype: 'Duty type', status: 'Status', vendor: 'Car source'};
+const VAL_LABEL = {status: {ran: 'Ran', cancelled: 'Cancelled'}, vendor: {own: 'Own cars', vendor: 'Vendor cars'}};
+const showVal = (k, v) => k === 'month' ? dtMonthLong(v) : (VAL_LABEL[k] && VAL_LABEL[k][v]) || v;
+const activeKeys = () => { const p = dash.params(); return Object.keys(P_LABEL).filter((k) => p[k]); };
+
+// Controls with fixed choices, and the Clear button
+document.querySelectorAll('#f-status').forEach((s) => s.addEventListener('change', () => dash.setParams({status: s.value})));
+document.querySelectorAll('#f-vendor').forEach((s) => s.addEventListener('change', () => dash.setParams({vendor: s.value})));
+document.querySelectorAll('#clear-all').forEach((b) => b.addEventListener('click', () => dash.resetParams()));
+document.querySelectorAll('.dt-sort').forEach((b) => b.addEventListener('click', () => dash.setParams({vsort: b.dataset.sort})));
+document.querySelectorAll('[data-kpi]').forEach((c) => { c.style.setProperty('--kpi-c', dash.colors[+c.dataset.kpi]); });
+document.querySelectorAll('[data-sw]').forEach((i) => { i.style.background = dash.colors[+i.dataset.sw]; });
+dash.onData(() => {
+  const p = dash.params();
+  document.querySelectorAll('#f-status').forEach((s) => { if (document.activeElement !== s) s.value = p.status || ''; });
+  document.querySelectorAll('#f-vendor').forEach((s) => { if (document.activeElement !== s) s.value = p.vendor || ''; });
+  document.querySelectorAll('#clear-all').forEach((b) => { b.disabled = activeKeys().length === 0; });
+  document.querySelectorAll('.dt-sort').forEach((b) => b.classList.toggle('is-on', b.dataset.sort === (p.vsort || 'revenue')));
+});
+
+// Dropdowns whose choices come from the data
+let optCache = null;
+function options() {
+  const d = dash.data('duties');
+  if (d.status !== 'ok') return null;
+  if (optCache && optCache.src === d.data) return optCache;
+  const r = d.data.filter((x) => x.month >= '2026-01' && x.month <= '2026-11');
+  const uniq = (f) => [...new Set(r.map(f).filter(Boolean))];
+  optCache = {src: d.data, month: uniq((x) => x.month).sort(), customer: uniq((x) => x.customer).sort(d3.ascending),
+    vgroup: uniq((x) => x.vehicle_group).sort(d3.ascending), dtype: uniq((x) => x.duty_type).sort(d3.ascending)};
+  return optCache;
+}
+function selectDraw(name, key, allLabel, fmt) {
+  dash.draw(name, (sel) => {
+    const o = options();
+    const cur = dash.params()[key] || '';
+    const vals = o ? o[key] : [];
+    sel.replaceChildren(new Option(allLabel, ''), ...vals.map((v) => new Option(fmt ? fmt(v) : v, v)));
+    if (cur && !vals.includes(cur)) sel.appendChild(new Option(fmt ? fmt(cur) : cur, cur));
+    sel.value = cur;
+    sel.onchange = () => dash.setParams({[key]: sel.value});
+  });
+}
+selectDraw('sel-month', 'month', 'All months', dtMonthLong);
+selectDraw('sel-customer', 'customer', 'All customers');
+selectDraw('sel-vgroup', 'vgroup', 'All vehicle groups');
+selectDraw('sel-dtype', 'dtype', 'All duty types');
+
+dash.draw('chips', (el) => {
+  const p = dash.params();
+  const keys = activeKeys();
+  if (!keys.length) { const s = document.createElement('span'); s.className = 'dt-active-label'; s.textContent = 'none'; el.replaceChildren(s); return; }
+  el.replaceChildren(...keys.map((k) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dt-chip';
+    b.textContent = P_LABEL[k] + ': ' + showVal(k, p[k]) + '  ×';
+    b.setAttribute('aria-label', 'Remove filter ' + P_LABEL[k]);
+    b.onclick = () => dash.setParams({[k]: ''});
+    return b;
+  }));
+});
+dash.draw('scope', (el) => {
+  const p = dash.params();
+  const keys = activeKeys();
+  el.textContent = keys.length ? keys.map((k) => showVal(k, p[k])).join(' · ') : 'all duties, January–November 2026';
+});
+
+// Text figures
+const skel = (el, s) => el.classList.toggle('dash-skeleton', s === 'loading');
+function text(name, src, fn) {
+  dash.draw(name, (el) => {
+    const d = dash.data(src);
+    skel(el, d.status);
+    const row = d.status === 'ok' && d.data && d.data[0];
+    el.textContent = row ? fn(row) : '—';
+  });
+}
+text('s-rev', 'kpis', (r) => dtINR(r.revenue));
+text('s-duties', 'kpis', (r) => dtInt(r.duties));
+text('s-cancel', 'kpis', (r) => r.cancel_rate + '%');
+text('k-rev', 'kpis', (r) => dtINR(r.revenue));
+text('k-duties', 'kpis', (r) => dtInt(r.duties));
+text('k-ran', 'kpis', (r) => dtInt(r.ran));
+text('k-cancel', 'kpis', (r) => r.cancel_rate + '%');
+text('k-cancelled', 'kpis', (r) => dtInt(r.cancelled));
+text('k-rpd', 'kpis', (r) => dtINR(r.rev_per_duty));
+text('k-km', 'kpis', (r) => dtInt(r.km));
+text('k-veh', 'kpis', (r) => dtInt(r.vehicles));
+text('k-cust', 'kpis', (r) => dtInt(r.customers));
+text('f-veh', 'fuel_kpis', (r) => dtInt(r.vehicles));
+text('f-spend', 'fuel_kpis', (r) => dtINR(r.spend));
+text('f-fills', 'fuel_kpis', (r) => dtInt(r.fills));
+text('f-share', 'fuel_kpis', (r) => r.fuel_share + '%');
+text('f-frev', 'fuel_kpis', (r) => dtINR(r.fleet_revenue));
+text('f-after', 'fuel_kpis', (r) => dtINR(r.after_fuel));
+text('f-cpk', 'fuel_kpis', (r) => '₹' + r.cost_per_km.toFixed(2));
+
+document.querySelectorAll('.dt-fsort').forEach((b) => b.addEventListener('click', () => dash.setParams({fsort: b.dataset.sort})));
+dash.onData(() => {
+  const s = dash.params().fsort || 'after_fuel';
+  document.querySelectorAll('.dt-fsort').forEach((b) => b.classList.toggle('is-on', b.dataset.sort === s));
+});
+</script>
+
+<script>
+// Charts
+const skel2 = (el, s) => el.classList.toggle('dash-skeleton', s === 'loading');
+function notReady(el, d) {
+  if (d.status === 'ok' && d.data.length) return false;
+  skel2(el, d.status);
+  const p = document.createElement('p');
+  p.className = 'dt-err';
+  p.textContent = d.status === 'error' ? 'This chart could not load.' : d.status === 'ok' ? 'No duties match these filters.' : '—';
+  el.replaceChildren(p);
+  return true;
+}
+function tipFor(el) {
+  const tip = document.createElement('div');
+  tip.className = 'dt-tip'; tip.hidden = true;
+  el.appendChild(tip);
+  return {
+    show(ev, lines) {
+      tip.replaceChildren(...lines.map((l, i) => { const s = document.createElement('div'); s.textContent = l; if (i === 0) s.style.fontWeight = '600'; return s; }));
+      tip.hidden = false;
+      const b = el.getBoundingClientRect();
+      let x = ev.clientX - b.left + 14, y = ev.clientY - b.top + 14;
+      if (x + tip.offsetWidth > b.width) x = Math.max(0, ev.clientX - b.left - tip.offsetWidth - 14);
+      tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    },
+    hide() { tip.hidden = true; }
+  };
+}
+const dim = (sel, v) => (sel && sel !== v ? 0.3 : 1);
+const lakh = (v) => v >= 1e7 ? (v / 1e7).toFixed(1) + 'Cr' : v >= 1e5 ? Math.round(v / 1e5) + 'L' : dtInt(v);
+
+dash.draw('ch-trend', (el) => {
+  const d = dash.data('by_month');
+  if (notReady(el, d)) return;
+  skel2(el, d.status);
+  el.replaceChildren();
+  const rows = d.data, sel = dash.params().month;
+  const W = el.clientWidth, H = 290, m = {t: 22, r: 46, b: 26, l: 50};
+  const x = d3.scaleBand().domain(rows.map((r) => r.month)).range([m.l, W - m.r]).padding(0.28);
+  const yL = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.revenue) * 1.12]).nice(4).range([H - m.b, m.t]);
+  const yR = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.duties) * 1.12]).nice(4).range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('height', H).attr('role', 'img').attr('aria-label', 'Monthly revenue bars with a line of monthly duties');
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(yL).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat((v) => '₹' + lakh(v)));
+  svg.append('g').attr('transform', `translate(${W - m.r},0)`).call(d3.axisRight(yR).ticks(4).tickSize(0).tickFormat(dtInt));
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickFormat(dtMonth).tickSize(0).tickPadding(8));
+  svg.selectAll('rect.b').data(rows).join('rect').attr('class', 'b').attr('x', (r) => x(r.month)).attr('width', x.bandwidth())
+    .attr('y', (r) => yL(r.revenue)).attr('height', (r) => yL(0) - yL(r.revenue)).attr('rx', 2)
+    .style('fill', dash.colors[0]).style('opacity', (r) => dim(sel, r.month));
+  if (x.bandwidth() > 30) svg.selectAll('text.v').data(rows).join('text').attr('class', 'dt-val').attr('text-anchor', 'middle')
+    .attr('x', (r) => x(r.month) + x.bandwidth() / 2).attr('y', (r) => yL(r.revenue) - 5).text((r) => lakh(r.revenue));
+  const cx = (r) => x(r.month) + x.bandwidth() / 2;
+  svg.append('path').datum(rows).attr('d', d3.line().x(cx).y((r) => yR(r.duties)))
+    .style('fill', 'none').style('stroke', dash.colors[1]).style('stroke-width', 2.5);
+  svg.selectAll('circle').data(rows).join('circle').attr('cx', cx).attr('cy', (r) => yR(r.duties)).attr('r', 4)
+    .style('fill', dash.colors[1]).style('stroke', 'var(--color-panel)').style('stroke-width', 2);
+  const tip = tipFor(el);
+  svg.selectAll('rect.hit').data(rows).join('rect').attr('class', 'hit dt-click')
+    .attr('x', (r) => x(r.month) - x.step() * x.padding() / 2).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b)
+    .style('fill', 'transparent')
+    .on('pointermove', (ev, r) => tip.show(ev, [dtMonthLong(r.month), 'Revenue ' + dtINR(r.revenue), dtInt(r.duties) + ' duties', r.cancel_rate + '% cancelled', 'Click to ' + (sel === r.month ? 'clear' : 'filter')]))
+    .on('pointerleave', tip.hide).on('click', (ev, r) => dtToggle('month', r.month));
+});
+
+function hbar(name, src, o) {
+  dash.draw(name, (el) => {
+    const d = dash.data(src);
+    if (notReady(el, d)) return;
+    skel2(el, d.status);
+    el.replaceChildren();
+    const rows = d.data, sel = dash.params()[o.param];
+    const W = el.clientWidth, bh = 26, H = rows.length * bh;
+    const svg = d3.select(el).append('svg').attr('height', H).attr('role', 'img').attr('aria-label', o.aria);
+    const labels = svg.selectAll('text.l').data(rows).join('text').attr('class', 'l').attr('y', (r, i) => i * bh + 17).text((r) => r[o.label]);
+    const lw = Math.min(W * 0.42, d3.max(labels.nodes(), (n) => n.getComputedTextLength()) + 10);
+    labels.each(function (r) { let t = r[o.label]; while (this.getComputedTextLength() > lw - 10 && t.length > 4) { t = t.slice(0, -2); this.textContent = t + '…'; } });
+    const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => r[o.value])]).range([0, Math.max(20, W - lw - 64)]);
+    svg.selectAll('rect.b').data(rows).join('rect').attr('class', 'b').attr('x', lw).attr('y', (r, i) => i * bh + 5).attr('height', bh - 10).attr('rx', 2)
+      .attr('width', (r) => Math.max(2, x(r[o.value]))).style('fill', dash.colors[o.color || 0]).style('opacity', (r) => dim(sel, r[o.label]));
+    svg.selectAll('text.v').data(rows).join('text').attr('class', 'dt-val').attr('x', (r) => lw + Math.max(2, x(r[o.value])) + 6).attr('y', (r, i) => i * bh + 17).text((r) => o.fmt(r[o.value]));
+    const tip = tipFor(el);
+    svg.selectAll('rect.hit').data(rows).join('rect').attr('class', 'hit dt-click').attr('x', 0).attr('width', W).attr('y', (r, i) => i * bh).attr('height', bh)
+      .style('fill', 'transparent')
+      .on('pointermove', (ev, r) => tip.show(ev, o.tip(r).concat('Click to ' + (sel === r[o.label] ? 'clear' : 'filter'))))
+      .on('pointerleave', tip.hide).on('click', (ev, r) => dtToggle(o.param, r[o.label]));
+  });
+}
+hbar('ch-cust', 'by_customer', {label: 'customer', value: 'revenue', param: 'customer', color: 0, fmt: dtINR, aria: 'Bar chart of the top 10 customers by revenue',
+  tip: (r) => [r.customer, 'Revenue ' + dtINR(r.revenue) + ' (' + r.share + '%)', dtInt(r.duties) + ' duties']});
+hbar('ch-vgroup', 'by_vgroup', {label: 'vehicle_group', value: 'revenue', param: 'vgroup', color: 2, fmt: dtINR, aria: 'Bar chart of revenue by vehicle group',
+  tip: (r) => [r.vehicle_group, 'Revenue ' + dtINR(r.revenue), dtInt(r.duties) + ' duties']});
+
+dash.draw('ch-dtype', (el) => {
+  const d = dash.data('by_dtype');
+  if (notReady(el, d)) return;
+  skel2(el, d.status);
+  el.replaceChildren();
+  const rows = d.data, sel = dash.params().dtype, total = d3.sum(rows, (r) => r.duties);
+  const S = Math.min(200, el.clientWidth), R = S / 2;
+  const color = (i) => dash.colors[i % dash.colors.length];
+  const svg = d3.select(el).append('svg').attr('width', S).attr('height', S).attr('viewBox', `${-R} ${-R} ${S} ${S}`)
+    .attr('role', 'img').attr('aria-label', 'Donut chart of duties by duty type');
+  const arcs = d3.pie().sort(null).value((r) => r.duties)(rows);
+  const tip = tipFor(el);
+  svg.selectAll('path').data(arcs).join('path').attr('d', d3.arc().innerRadius(R * 0.58).outerRadius(R - 2).padAngle(0.012))
+    .style('fill', (a, i) => color(i)).style('opacity', (a) => dim(sel, a.data.duty_type))
+    .attr('class', (a) => (a.data.other ? '' : 'dt-click'))
+    .on('pointermove', (ev, a) => tip.show(ev, [a.data.duty_type, dtInt(a.data.duties) + ' duties (' + (a.data.duties / total * 100).toFixed(1) + '%)', 'Revenue ' + dtINR(a.data.revenue)]))
+    .on('pointerleave', tip.hide).on('click', (ev, a) => { if (!a.data.other) dtToggle('dtype', a.data.duty_type); });
+  svg.append('text').attr('text-anchor', 'middle').attr('class', 'dt-val').attr('dy', '-0.1em').style('font-size', 'var(--cds-font-size-heading)').text(dtInt(total));
+  svg.append('text').attr('text-anchor', 'middle').attr('dy', '1.3em').text('duties');
+  const ul = document.createElement('ul');
+  ul.className = 'dt-dlist';
+  rows.forEach((r, i) => {
+    const li = document.createElement('li');
+    if (!r.other) { li.className = 'dt-click'; li.onclick = () => dtToggle('dtype', r.duty_type); }
+    li.style.opacity = dim(sel, r.duty_type);
+    const sw = document.createElement('span'); sw.className = 'dt-sw'; sw.style.background = color(i);
+    const nm = document.createElement('span'); nm.textContent = r.duty_type;
+    const v = document.createElement('span'); v.textContent = (r.duties / total * 100).toFixed(1) + '%';
+    li.append(sw, nm, v);
+    ul.appendChild(li);
+  });
+  el.appendChild(ul);
+});
+
+dash.draw('ch-cancel', (el) => {
+  const d = dash.data('by_month');
+  if (notReady(el, d)) return;
+  skel2(el, d.status);
+  el.replaceChildren();
+  const rows = d.data, sel = dash.params().month;
+  const W = el.clientWidth, H = 260, m = {t: 24, r: 16, b: 26, l: 40};
+  const x = d3.scalePoint().domain(rows.map((r) => r.month)).range([m.l + 10, W - m.r - 10]);
+  const y = d3.scaleLinear().domain([0, Math.max(5, d3.max(rows, (r) => r.cancel_rate) * 1.25)]).nice(4).range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('height', H).attr('role', 'img').attr('aria-label', 'Line chart of the monthly cancellation rate');
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat((v) => v + '%'));
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickFormat(dtMonth).tickSize(0).tickPadding(8));
+  const c = 'var(--cds-chart-status-critical)';
+  svg.append('path').datum(rows).attr('d', d3.area().x((r) => x(r.month)).y0(y(0)).y1((r) => y(r.cancel_rate)))
+    .style('fill', c).style('opacity', 0.1);
+  svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.month)).y((r) => y(r.cancel_rate)))
+    .style('fill', 'none').style('stroke', c).style('stroke-width', 2.5);
+  svg.selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.month)).attr('cy', (r) => y(r.cancel_rate)).attr('r', 4)
+    .style('fill', c).style('stroke', 'var(--color-panel)').style('stroke-width', 2).style('opacity', (r) => dim(sel, r.month));
+  if (x.step() > 34) svg.selectAll('text.v').data(rows).join('text').attr('class', 'dt-val').attr('text-anchor', 'middle')
+    .attr('x', (r) => x(r.month)).attr('y', (r) => y(r.cancel_rate) - 9).text((r) => r.cancel_rate + '%');
+  const tip = tipFor(el);
+  svg.selectAll('rect.hit').data(rows).join('rect').attr('class', 'hit dt-click').attr('x', (r) => x(r.month) - x.step() / 2).attr('width', x.step())
+    .attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
+    .on('pointermove', (ev, r) => tip.show(ev, [dtMonthLong(r.month), r.cancel_rate + '% cancelled', dtInt(r.cancelled) + ' of ' + dtInt(r.duties) + ' duties']))
+    .on('pointerleave', tip.hide).on('click', (ev, r) => dtToggle('month', r.month));
+});
+
+dash.draw('t-veh', (el) => {
+  const d = dash.data('top_vehicles');
+  if (d.status !== 'ok') { el.replaceChildren(); return; }
+  const key = dash.params().vsort || 'revenue';
+  const max = d3.max(d.data, (r) => r[key]) || 1;
+  const fmt = {duties: dtInt, revenue: dtINR, km: dtInt, rev_per_duty: dtINR};
+  el.replaceChildren(...d.data.map((r) => {
+    const tr = document.createElement('tr');
+    ['vehicle', 'vehicle_name', 'vehicle_group', 'duties', 'revenue', 'km', 'rev_per_duty'].forEach((k) => {
+      const td = document.createElement('td');
+      if (k === key) {
+        const bar = document.createElement('span');
+        bar.className = 'dt-bar'; bar.style.width = Math.round(r[k] / max * 60) + 'px'; bar.style.setProperty('--dt-c', dash.colors[0]);
+        td.appendChild(bar);
+      }
+      td.appendChild(document.createTextNode(fmt[k] ? fmt[k](r[k]) : r[k]));
+      tr.appendChild(td);
+    });
+    return tr;
+  }));
+  if (!d.data.length) {
+    const tr = document.createElement('tr'); const td = document.createElement('td');
+    td.colSpan = 7; td.className = 'dt-err'; td.textContent = 'No vehicles match these filters.';
+    tr.appendChild(td); el.replaceChildren(tr);
+  }
+});
+
+dash.draw('ch-fuel', (el) => {
+  const d = dash.data('fuel_by_month');
+  if (notReady(el, d)) return;
+  skel2(el, d.status);
+  el.replaceChildren();
+  const rows = d.data, sel = dash.params().month, keys = ['diesel', 'petrol', 'cng'], names = ['Diesel', 'Petrol', 'CNG'];
+  const W = el.clientWidth, H = 270, m = {t: 20, r: 8, b: 26, l: 50};
+  const x = d3.scaleBand().domain(rows.map((r) => r.month)).range([m.l, W - m.r]).padding(0.28);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.total) * 1.12]).nice(4).range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('height', H).attr('role', 'img').attr('aria-label', 'Stacked bar chart of monthly fuel spend by fuel type');
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat((v) => '₹' + lakh(v)));
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickFormat(dtMonth).tickSize(0).tickPadding(8));
+  const stack = d3.stack().keys(keys)(rows);
+  svg.selectAll('g.s').data(stack).join('g').attr('class', 's').style('fill', (s, i) => dash.colors[i])
+    .selectAll('rect').data((s) => s).join('rect').attr('x', (p) => x(p.data.month)).attr('width', x.bandwidth())
+    .attr('y', (p) => y(p[1])).attr('height', (p) => Math.max(0, y(p[0]) - y(p[1]))).style('opacity', (p) => dim(sel, p.data.month));
+  if (x.bandwidth() > 30) svg.selectAll('text.v').data(rows).join('text').attr('class', 'dt-val').attr('text-anchor', 'middle')
+    .attr('x', (r) => x(r.month) + x.bandwidth() / 2).attr('y', (r) => y(r.total) - 5).text((r) => lakh(r.total));
+  const tip = tipFor(el);
+  svg.selectAll('rect.hit').data(rows).join('rect').attr('class', 'hit dt-click')
+    .attr('x', (r) => x(r.month) - x.step() * x.padding() / 2).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b)
+    .style('fill', 'transparent')
+    .on('pointermove', (ev, r) => tip.show(ev, [dtMonthLong(r.month), 'Total ' + dtINR(r.total) + ' (' + dtInt(r.fills) + ' fill-ups)']
+      .concat(keys.map((k, i) => names[i] + ' ' + dtINR(r[k]))).concat('Click to ' + (sel === r.month ? 'clear' : 'filter'))))
+    .on('pointerleave', tip.hide).on('click', (ev, r) => dtToggle('month', r.month));
+});
+
+dash.draw('ch-fshare', (el) => {
+  const d = dash.data('fuel_by_month');
+  if (notReady(el, d)) return;
+  skel2(el, d.status);
+  el.replaceChildren();
+  const rows = d.data, sel = dash.params().month;
+  const W = el.clientWidth, H = 270, m = {t: 24, r: 16, b: 26, l: 40};
+  const x = d3.scalePoint().domain(rows.map((r) => r.month)).range([m.l + 10, W - m.r - 10]);
+  const y = d3.scaleLinear().domain([0, Math.max(10, d3.max(rows, (r) => r.fuel_share) * 1.25)]).nice(4).range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('height', H).attr('role', 'img').attr('aria-label', 'Line chart of fuel spend as a share of fleet revenue per month');
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat((v) => v + '%'));
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickFormat(dtMonth).tickSize(0).tickPadding(8));
+  const c = dash.colors[3];
+  svg.append('path').datum(rows).attr('d', d3.area().x((r) => x(r.month)).y0(y(0)).y1((r) => y(r.fuel_share))).style('fill', c).style('opacity', 0.1);
+  svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.month)).y((r) => y(r.fuel_share))).style('fill', 'none').style('stroke', c).style('stroke-width', 2.5);
+  svg.selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.month)).attr('cy', (r) => y(r.fuel_share)).attr('r', 4)
+    .style('fill', c).style('stroke', 'var(--color-panel)').style('stroke-width', 2).style('opacity', (r) => dim(sel, r.month));
+  if (x.step() > 34) svg.selectAll('text.v').data(rows).join('text').attr('class', 'dt-val').attr('text-anchor', 'middle')
+    .attr('x', (r) => x(r.month)).attr('y', (r) => y(r.fuel_share) - 9).text((r) => r.fuel_share + '%');
+  const tip = tipFor(el);
+  svg.selectAll('rect.hit').data(rows).join('rect').attr('class', 'hit dt-click').attr('x', (r) => x(r.month) - x.step() / 2).attr('width', x.step())
+    .attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
+    .on('pointermove', (ev, r) => tip.show(ev, [dtMonthLong(r.month), r.fuel_share + '% of fleet revenue', 'Fuel ' + dtINR(r.total), 'Fleet revenue ' + dtINR(r.fleet_revenue)]))
+    .on('pointerleave', tip.hide).on('click', (ev, r) => dtToggle('month', r.month));
+});
+
+dash.draw('t-fleet', (el) => {
+  const d = dash.data('fleet');
+  if (d.status !== 'ok') { el.replaceChildren(); return; }
+  const key = dash.params().fsort || 'after_fuel';
+  const max = d3.max(d.data, (r) => Math.abs(r[key])) || 1;
+  const money = (v) => (v < 0 ? '−' : '') + dtINR(Math.abs(v));
+  const fmt = {duties: dtInt, revenue: dtINR, fuel: dtINR, after_fuel: money, fuel_pct: (v) => v + '%', cost_per_km: (v) => '₹' + v.toFixed(2)};
+  el.replaceChildren(...d.data.map((r) => {
+    const tr = document.createElement('tr');
+    ['vehicle', 'vehicle_name', 'fuel_type', 'duties', 'revenue', 'fuel', 'after_fuel', 'fuel_pct', 'cost_per_km'].forEach((k) => {
+      const td = document.createElement('td');
+      if (k === key) {
+        const bar = document.createElement('span');
+        bar.className = 'dt-bar'; bar.style.width = Math.round(Math.abs(r[k]) / max * 60) + 'px'; bar.style.setProperty('--dt-c', dash.colors[3]);
+        td.appendChild(bar);
+      }
+      if (k === 'after_fuel' && r[k] < 0) td.style.color = 'var(--color-bad)';
+      td.appendChild(document.createTextNode(fmt[k] ? fmt[k](r[k]) : r[k]));
+      tr.appendChild(td);
+    });
+    return tr;
+  }));
+  if (!d.data.length) {
+    const tr = document.createElement('tr'); const td = document.createElement('td');
+    td.colSpan = 9; td.className = 'dt-err'; td.textContent = 'No fuel records for this month.';
+    tr.appendChild(td); el.replaceChildren(tr);
+  }
+});
+</script>
+
+<p class="dt-foot" id="loading">Loading data…</p>
+</div>
+<script>
+dash.render();
+Promise.all([d3.csv('data/duties.csv'), d3.csv('data/fuel.csv')]).then(([duties, fuel]) => {
+  dash.load('duties', duties);
+  dash.load('fuel', fuel);
+  document.getElementById('loading').textContent = 'Data last built: 03 Dec 2026.';
+  dash.start();
+}).catch(() => { document.getElementById('loading').textContent = 'The data could not load. Please refresh the page.'; });
+</script>
+</body>
+</html>
