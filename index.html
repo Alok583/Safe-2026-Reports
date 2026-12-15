@@ -1055,7 +1055,7 @@ Promise.all([d3.csv('data/duties.csv'), d3.csv('data/fuel.csv'), d3.csv('data/co
   dash.load('duties', duties);
   dash.load('fuel', fuel);
   dash.load('costs', costs);
-  document.getElementById('loading').textContent = 'Data last built: 03 Dec 2026.';
+  document.getElementById('loading').textContent = 'Data last built: 15 Dec 2026.';
   dash.start();
 }).catch(() => { document.getElementById('loading').textContent = 'The data could not load. Please refresh the page.'; });
 </script>
